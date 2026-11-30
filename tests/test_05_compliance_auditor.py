@@ -1,4 +1,4 @@
-"""Unit tests for 02_rules_engine_auditor."""
+"""Unit tests for Chapter 05 (Atomic Multi-Sector Compliance Auditor)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-auditor = importlib.import_module("src.02_rules_engine_auditor.auditor")
+auditor = importlib.import_module("src.05_atomic_compliance_auditor.auditor")
 
 
 def test_resolve_duplicate_headers_preserves_index_5() -> None:
@@ -26,13 +26,10 @@ def test_resolve_duplicate_headers_preserves_index_5() -> None:
 def test_atomic_site_approval_and_regression_detection() -> None:
     df = pd.DataFrame(
         [
-            # SITE-1: 2 sectors, both pass -> PROMOTE_TO_CERTIFIED
             {"SITE_ID": "SITE-1", "RECORD_KEY": "R1", "SI_STATUS": "OK", "ROLLOUT_STATUS": "OK", "STATION_STATE": "Mobilized", "OBSERVATION": "Note 1", "AUDIT_OWNER_STATUS": "PENDING", "FLOW_CATEGORY": "New", "IW_STAGE": "18 - Start", "SOLUTION": "LOW"},
             {"SITE_ID": "SITE-1", "RECORD_KEY": "R2", "SI_STATUS": "OK", "ROLLOUT_STATUS": "OK", "STATION_STATE": "In_Formalization", "OBSERVATION": "Note 2", "AUDIT_OWNER_STATUS": "PENDING", "FLOW_CATEGORY": "Remote_Sector_Reuse", "IW_STAGE": "16 - Ready", "SOLUTION": "MID"},
-            # SITE-2: 2 sectors, 1 fails -> atomic rollback (must NOT promote R3)
             {"SITE_ID": "SITE-2", "RECORD_KEY": "R3", "SI_STATUS": "OK", "ROLLOUT_STATUS": "OK", "STATION_STATE": "Mobilized", "OBSERVATION": "Note 3", "AUDIT_OWNER_STATUS": "PENDING", "FLOW_CATEGORY": "New", "IW_STAGE": "22 - Pass", "SOLUTION": "LOW"},
             {"SITE_ID": "SITE-2", "RECORD_KEY": "R4", "SI_STATUS": "OK", "ROLLOUT_STATUS": "OK", "STATION_STATE": "Mobilized", "OBSERVATION": "Note 4", "AUDIT_OWNER_STATUS": "PENDING", "FLOW_CATEGORY": "New", "IW_STAGE": "23 - OutOfRange", "SOLUTION": "LOW"},
-            # SITE-3: CERTIFIED, 1 sector fails -> AUDIT_REGRESSION_ALERT for both sectors of SITE-3
             {"SITE_ID": "SITE-3", "RECORD_KEY": "R5", "SI_STATUS": "OK", "ROLLOUT_STATUS": "OK", "STATION_STATE": "Mobilized", "OBSERVATION": "Note 5", "AUDIT_OWNER_STATUS": "CERTIFIED", "FLOW_CATEGORY": "Remote_Sector_SN", "IW_STAGE": "7 - MinValid", "SOLUTION": "HIGH"},
             {"SITE_ID": "SITE-3", "RECORD_KEY": "R6", "SI_STATUS": "OK", "ROLLOUT_STATUS": "OK", "STATION_STATE": "Mobilized", "OBSERVATION": "Note 6", "AUDIT_OWNER_STATUS": "CERTIFIED", "FLOW_CATEGORY": "Reuse", "IW_STAGE": "6 - Regressed", "SOLUTION": "HIGH"},
         ]

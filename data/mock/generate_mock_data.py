@@ -1,4 +1,4 @@
-"""Synthetic, LGPD/NDA-safe mock dataset generator & end-to-end smoke runner."""
+"""Synthetic, LGPD/NDA-safe mock dataset generator & 6-chapter end-to-end smoke runner."""
 
 from __future__ import annotations
 
@@ -13,18 +13,189 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-p1 = importlib.import_module("src.01_in_memory_etl_dashboard.pipeline")
-p2 = importlib.import_module("src.02_rules_engine_auditor.auditor")
-p3 = importlib.import_module("src.03_vectorized_logic_validator.validator")
-p4 = importlib.import_module("src.04_dynamic_formula_injection.synchronizer")
-p5 = importlib.import_module("src.05_operational_data_pipeline")
+c1 = importlib.import_module("src.01_rf_geospatial_kml_generator.kml_generator")
+c2 = importlib.import_module("src.02_spectrum_inventory_consolidator.inventory_consolidator")
+c3 = importlib.import_module("src.03_schedule_hash_join_synchronizer.synchronizer")
+c4 = importlib.import_module("src.04_vectorized_frequency_validator.validator")
+c5 = importlib.import_module("src.05_atomic_compliance_auditor.auditor")
+c6 = importlib.import_module("src.06_rollout_sla_etl_dashboard.pipeline")
 
 MOCK_DIR = ROOT_DIR / "data" / "mock"
 OUTPUT_DIR = ROOT_DIR / "data" / "output"
 
 
-def create_project_01_mocks() -> None:
-    """Generate synthetic daily semicolon logs, master rollout schedule, and site filter."""
+def create_chapter_01_mocks() -> None:
+    """Chapter 01: Multi-sheet RNP plan -> Vectorized NumPy sector KML."""
+    rnp_t1 = pd.DataFrame(
+        [
+            {"STATE": "DF ", "BTS DESIGN CELL ID": "SITE-1001", "*CELL NAME": "2SITE-1001A1", "LATITUDE": -15.7801, "LONGITUDE": -47.9292, "AZIMUTH": 0, "*CELL TYPE": "GSM900"},
+            {"STATE": "df", "BTS DESIGN CELL ID": "SITE-1001", "*CELL NAME": "2SITE-1001B2", "LATITUDE": -15.7801, "LONGITUDE": -47.9292, "AZIMUTH": 120, "*CELL TYPE": "DCS1800"},
+        ]
+    )
+    rnp_t2 = pd.DataFrame(
+        [
+            {"STATE": "DF", "CO-SITE": "SITE-1001", "CELLNAME": "3SITE-1001C3", "LATITUDEDLL": -15.7801, "LONGITUDEDLL": -47.9292, "AZIMUTH": 240, "CARRIER": "2100"},
+        ]
+    )
+    rnp_t3 = pd.DataFrame(
+        [
+            {"STATE": "GO", "SITE": "SITE-1002", "SINGLE RAN CELL NAME": "4SITE-1002A1", "LATITUDEDLL": -16.6869, "LONGITUDEDLL": -49.2648, "AZIMUTH": 60, "CARRIER": "700"},
+        ]
+    )
+    rnp_t4 = pd.DataFrame(
+        [
+            {"STATE": "DF", "SINGLE RAN NAME": "REG_DF_SITE-1001", "CELL NAME": "5SITE-1001A4", "LATITUDEDLL": -15.7801, "LONGITUDEDLL": -47.9292, "AZIMUTH": 120, "FREQUENCYBAND": "N78"},
+        ]
+    )
+    rnp_xlsx = MOCK_DIR / "rnp_network_plan.xlsx"
+    with pd.ExcelWriter(rnp_xlsx, engine="openpyxl") as writer:
+        rnp_t1.to_excel(writer, sheet_name="RNP_TIER_1", index=False)
+        rnp_t2.to_excel(writer, sheet_name="RNP_TIER_2", index=False)
+        rnp_t3.to_excel(writer, sheet_name="RNP_TIER_3", index=False)
+        rnp_t4.to_excel(writer, sheet_name="RNP_TIER_4", index=False)
+
+    c1.run_kml_pipeline(
+        input_path=rnp_xlsx,
+        output_kml_path=OUTPUT_DIR / "network_sectors.kml",
+    )
+
+
+def create_chapter_02_mocks() -> None:
+    """Chapter 02: STA license flag matrix -> consolidated TIER_1..TIER_4 spectrum workbook."""
+    sta_df = pd.DataFrame(
+        [
+            {
+                "SITE_ID": "SITE-1001",
+                "LIC_T1_850": "SIM", "LIC_T1_900": "NÃO", "LIC_T1_1800": "SIM",
+                "LIC_T2_850": "NÃO", "LIC_T2_2100": "SIM", "LIC_T2_2100_ALT": "NÃO",
+                "LIC_T3_700": "SIM", "LIC_T3_850": "NÃO", "LIC_T3_1800": "SIM", "LIC_T3_2100": "NÃO",
+                "LIC_T3_2100_ALT": "NÃO", "LIC_T3_2300": "NÃO", "LIC_T3_2600": "SIM", "LIC_T3_2600_EXT": "NÃO",
+                "LIC_T4_700": "NÃO", "LIC_T4_2100": "NÃO", "LIC_T4_2300": "NÃO", "LIC_T4_2600": "NÃO", "LIC_T4_3500": "SIM",
+            },
+            {
+                "SITE_ID": "SITE-1002",
+                "LIC_T1_850": "NÃO", "LIC_T1_900": "SIM", "LIC_T1_1800": "NÃO",
+                "LIC_T2_850": "SIM", "LIC_T2_2100": "SIM", "LIC_T2_2100_ALT": "SIM",
+                "LIC_T3_700": "SIM", "LIC_T3_850": "SIM", "LIC_T3_1800": "NÃO", "LIC_T3_2100": "SIM",
+                "LIC_T3_2100_ALT": "NÃO", "LIC_T3_2300": "SIM", "LIC_T3_2600": "NÃO", "LIC_T3_2600_EXT": "NÃO",
+                "LIC_T4_700": "NÃO", "LIC_T4_2100": "NÃO", "LIC_T4_2300": "SIM", "LIC_T4_2600": "NÃO", "LIC_T4_3500": "SIM",
+            },
+        ]
+    )
+    sta_xlsx = MOCK_DIR / "sta_license_inventory.xlsx"
+    with pd.ExcelWriter(sta_xlsx, engine="openpyxl") as writer:
+        sta_df.to_excel(writer, sheet_name="STA_INVENTORY", index=False)
+
+    c2.run_inventory_consolidation(
+        input_path=sta_xlsx,
+        output_path=OUTPUT_DIR / "consolidated_spectrum_inventory.xlsx",
+    )
+
+
+def create_chapter_03_mocks() -> None:
+    """Chapter 03: Regional filter + O(N) hash join + dynamic XLOOKUP/COUNTIF injection."""
+    schedule_df = pd.DataFrame(
+        [
+            {"REGIONAL": "REG_CENTRAL", "SITE_ID": "SITE-4001", "SITE_SHORT": "S4001", "KEY_REF": "K-4001", "INTERVENTION_ID": "INT-1001", "VENDOR": "VENDOR_X"},
+            {"REGIONAL": "REG_SOUTH", "SITE_ID": "SITE-4002", "SITE_SHORT": "S4002", "KEY_REF": "K-4002", "INTERVENTION_ID": "INT-1002", "VENDOR": "VENDOR_Y"},
+            {"REGIONAL": "REG_NORTH", "SITE_ID": "SITE-4003", "SITE_SHORT": "S4003", "KEY_REF": "K-4003", "INTERVENTION_ID": "INT-9999", "VENDOR": "VENDOR_Z"},
+        ]
+    )
+    solutions_df = pd.DataFrame(
+        [
+            {"INTERVENTION_ID": "INT-1001", "BAND_PLAN": "LOW/MID", "STATUS": "APPROVED"},
+            {"INTERVENTION_ID": "INT-1002", "BAND_PLAN": "HIGH", "STATUS": "PENDING"},
+            {"INTERVENTION_ID": "INT-9999", "BAND_PLAN": "ULTRA", "STATUS": "IGNORED_REGION"},
+        ]
+    )
+    src_path = MOCK_DIR / "secondary_rollout_source.xlsx"
+    with pd.ExcelWriter(src_path, engine="openpyxl") as writer:
+        schedule_df.to_excel(writer, sheet_name="PN_SCHEDULE", index=False)
+        solutions_df.to_excel(writer, sheet_name="SOLUTIONS", index=False)
+
+    c3.synchronize_workbooks(
+        source_workbook=src_path,
+        output_workbook=OUTPUT_DIR / "synchronized_rollout_control.xlsx",
+    )
+
+
+def create_chapter_04_mocks() -> None:
+    """Chapter 04: Vectorized Explode-Merge-Reduce frequency validation matrix."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "FREQ_MATRIX"
+
+    ws.append(["SYNTHETIC RF DEPLOYMENT MATRIX"])
+    ws.append(["SITE_ID", "TECH_TIER", "SOLUTION", "TIER_1", "TIER_2", "TIER_3", "TIER_4", "BW_DUAL_ACTIVITY", "BW_EXT_ACTIVITY"])
+    rows = [
+        ["SITE-3001", "TIER_1", "BASE", "BASE_LOW", "", "", "", "-", "-"],
+        ["SITE-3002", "TIER_2", "DUAL/LOW", "", "DUALA_DUALB_LOW", "", "", "ALPHA+BETA", "-"],
+        ["SITE-3003", "TIER_2", "DUAL", "", "DUALA_LOW", "", "", "ALPHA+BETA", "-"],
+        ["SITE-3004", "TIER_3", "LOW/HIGH/MID", "", "", "LOWA_HIGHB_MIDC_MIDEXT", "", "-", "EXT_BW"],
+        ["SITE-3005", "TIER_3", "LOW/MID", "", "", "LOWA_MIDC", "", "-", "EXT_BW"],
+        ["SITE-3006", "TIER_4", "ULTRA", "", "", "", "ULTRA_HIGH", "-", "-"],
+        ["SITE-3007", "TIER_3", "#N/A", "", "", "LOWA", "", "-", "-"],
+        ["SITE-3008", "TIER_2", "0", "", "", "", "", "-", "-"],
+    ]
+    for r in rows:
+        ws.append(r)
+
+    wb_path = MOCK_DIR / "frequency_validation_workbook.xlsx"
+    wb.save(wb_path)
+    wb.close()
+
+    c4.run_validator_file(
+        input_path=wb_path,
+        output_path=OUTPUT_DIR / "frequency_validation_checked.xlsx",
+        target_column_letter="J",
+    )
+
+
+def create_chapter_05_mocks() -> None:
+    """Chapter 05: Duplicate header disambiguation + atomic multi-sector compliance audit."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "COMPLIANCE_BASE"
+
+    ws.append(["SYSTEM EXPORT METADATA - SYNTHETIC MOCK DATASET"])
+    ws.append(
+        [
+            "SITE_ID",
+            "RECORD_KEY",
+            "SI_STATUS",
+            "ROLLOUT_STATUS",
+            "STATION_STATE",
+            "OBSERVATION",
+            "AUDIT_OWNER_STATUS",
+            "FLOW_CATEGORY",
+            "IW_STAGE",
+            "SOLUTION",
+            "OBSERVATION",
+        ]
+    )
+    rows = [
+        ["SITE-2001", "SITE-2001_SEC1", "OK", "OK", "Mobilized", "Ready sector 1", "PENDING", "New", "20 - Commissioning", "LOW/MID", "Trailing note 1"],
+        ["SITE-2001", "SITE-2001_SEC2", "OK", "OK", "In_Formalization", "Ready sector 2", "PENDING", "Remote_Sector_Reuse", "12 - Field Validation", "MID", "Trailing note 2"],
+        ["SITE-2002", "SITE-2002_SEC1", "OK", "OK", "Mobilized", "Sector 1 OK", "PENDING", "New", "19 - Integration", "LOW", "Trailing note 3"],
+        ["SITE-2002", "SITE-2002_SEC2", "OK", "OK", "Mobilized", "Sector 2 Out of bounds", "PENDING", "New", "10 - Early Civil", "LOW", "Trailing note 4"],
+        ["SITE-2003", "SITE-2003_SEC1", "OK", "OK", "Mobilized", "Sector 1 OK", "CERTIFIED", "Remote_Sector_SN", "14 - Approval", "HIGH", "Trailing note 5"],
+        ["SITE-2003", "SITE-2003_SEC2", "OK", "OK", "Mobilized", "Sector 2 Regressed", "CERTIFIED", "Reuse", "25 - Blocked", "HIGH", "Trailing note 6"],
+    ]
+    for r in rows:
+        ws.append(r)
+
+    wb_path = MOCK_DIR / "compliance_audit_workbook.xlsx"
+    wb.save(wb_path)
+    wb.close()
+
+    c5.run_audit_file(
+        input_path=wb_path,
+        output_path=OUTPUT_DIR / "compliance_audit_report.xlsx",
+    )
+
+
+def create_chapter_06_mocks() -> None:
+    """Chapter 06: Daily semicolon rollout logs + master schedule -> SLA dashboard + BarCharts."""
     new_rows = pd.DataFrame(
         [
             {"STATION": "SITE-1001", "ACTIVITY": "ACT-101", "STAGE_NAME": "21 - Logical Acceptance", "DAYS_IN_STAGE": 3.5},
@@ -63,7 +234,7 @@ def create_project_01_mocks() -> None:
     sites_csv = MOCK_DIR / "target_sites.csv"
     target_sites.to_csv(sites_csv, index=False)
 
-    p1.run_etl_pipeline(
+    c6.run_etl_pipeline(
         log_entries=[(new_csv, "New"), (reuse_csv, "Reuse")],
         schedule_path=schedule_xlsx,
         output_path=OUTPUT_DIR / "consolidated_sla_dashboard.xlsx",
@@ -71,221 +242,16 @@ def create_project_01_mocks() -> None:
     )
 
 
-def create_project_02_mocks() -> None:
-    """Generate synthetic compliance audit workbook with row-2 header and duplicate column."""
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "COMPLIANCE_BASE"
-
-    ws.append(["SYSTEM EXPORT METADATA - SYNTHETIC MOCK DATASET"])
-    # Header row at index 1 (Excel row 2); index 5 is official OBSERVATION, index 10 is duplicate OBSERVATION
-    ws.append(
-        [
-            "SITE_ID",
-            "RECORD_KEY",
-            "SI_STATUS",
-            "ROLLOUT_STATUS",
-            "STATION_STATE",
-            "OBSERVATION",
-            "AUDIT_OWNER_STATUS",
-            "FLOW_CATEGORY",
-            "IW_STAGE",
-            "SOLUTION",
-            "OBSERVATION",
-        ]
-    )
-    rows = [
-        # SITE-2001: 2 sectors, both pass -> PROMOTE_TO_CERTIFIED
-        ["SITE-2001", "SITE-2001_SEC1", "OK", "OK", "Mobilized", "Ready sector 1", "PENDING", "New", "20 - Commissioning", "LOW/MID", "Trailing note 1"],
-        ["SITE-2001", "SITE-2001_SEC2", "OK", "OK", "In_Formalization", "Ready sector 2", "PENDING", "Remote_Sector_Reuse", "12 - Field Validation", "MID", "Trailing note 2"],
-        # SITE-2002: 2 sectors, 1 fails -> atomic site rejection (no promotion)
-        ["SITE-2002", "SITE-2002_SEC1", "OK", "OK", "Mobilized", "Sector 1 OK", "PENDING", "New", "19 - Integration", "LOW", "Trailing note 3"],
-        ["SITE-2002", "SITE-2002_SEC2", "OK", "OK", "Mobilized", "Sector 2 Out of bounds", "PENDING", "New", "10 - Early Civil", "LOW", "Trailing note 4"],
-        # SITE-2003: Already CERTIFIED, 1 sector regressed -> AUDIT_REGRESSION_ALERT for whole site
-        ["SITE-2003", "SITE-2003_SEC1", "OK", "OK", "Mobilized", "Sector 1 OK", "CERTIFIED", "Remote_Sector_SN", "14 - Approval", "HIGH", "Trailing note 5"],
-        ["SITE-2003", "SITE-2003_SEC2", "OK", "OK", "Mobilized", "Sector 2 Regressed", "CERTIFIED", "Reuse", "25 - Blocked", "HIGH", "Trailing note 6"],
-    ]
-    for r in rows:
-        ws.append(r)
-
-    wb_path = MOCK_DIR / "compliance_audit_workbook.xlsx"
-    wb.save(wb_path)
-    wb.close()
-
-    p2.run_audit_file(
-        input_path=wb_path,
-        output_path=OUTPUT_DIR / "compliance_audit_report.xlsx",
-    )
-
-
-def create_project_03_mocks() -> None:
-    """Generate synthetic multi-tier frequency matrix workbook."""
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "FREQ_MATRIX"
-
-    ws.append(["SYNTHETIC RF DEPLOYMENT MATRIX"])
-    ws.append(["SITE_ID", "TECH_TIER", "SOLUTION", "TIER_1", "TIER_2", "TIER_3", "TIER_4", "BW_DUAL_ACTIVITY", "BW_EXT_ACTIVITY"])
-    rows = [
-        ["SITE-3001", "TIER_1", "BASE", "BASE_LOW", "", "", "", "-", "-"],
-        ["SITE-3002", "TIER_2", "DUAL/LOW", "", "DUALA_DUALB_LOW", "", "", "ALPHA+BETA", "-"],
-        ["SITE-3003", "TIER_2", "DUAL", "", "DUALA_LOW", "", "", "ALPHA+BETA", "-"],
-        ["SITE-3004", "TIER_3", "LOW/HIGH/MID", "", "", "LOWA_HIGHB_MIDC_MIDEXT", "", "-", "EXT_BW"],
-        ["SITE-3005", "TIER_3", "LOW/MID", "", "", "LOWA_MIDC", "", "-", "EXT_BW"],
-        ["SITE-3006", "TIER_4", "ULTRA", "", "", "", "ULTRA_HIGH", "-", "-"],
-        ["SITE-3007", "TIER_3", "#N/A", "", "", "LOWA", "", "-", "-"],
-        ["SITE-3008", "TIER_2", "0", "", "", "", "", "-", "-"],
-    ]
-    for r in rows:
-        ws.append(r)
-
-    wb_path = MOCK_DIR / "frequency_validation_workbook.xlsx"
-    wb.save(wb_path)
-    wb.close()
-
-    p3.run_validator_file(
-        input_path=wb_path,
-        output_path=OUTPUT_DIR / "frequency_validation_checked.xlsx",
-        target_column_letter="J",
-    )
-
-
-def create_project_04_mocks() -> None:
-    """Generate synthetic secondary rollout workbook with PN_SCHEDULE and SOLUTIONS."""
-    schedule_df = pd.DataFrame(
-        [
-            {"REGIONAL": "REG_CENTRAL", "SITE_ID": "SITE-4001", "SITE_SHORT": "S4001", "KEY_REF": "K-4001", "INTERVENTION_ID": "INT-1001", "VENDOR": "VENDOR_X"},
-            {"REGIONAL": "REG_SOUTH", "SITE_ID": "SITE-4002", "SITE_SHORT": "S4002", "KEY_REF": "K-4002", "INTERVENTION_ID": "INT-1002", "VENDOR": "VENDOR_Y"},
-            {"REGIONAL": "REG_NORTH", "SITE_ID": "SITE-4003", "SITE_SHORT": "S4003", "KEY_REF": "K-4003", "INTERVENTION_ID": "INT-9999", "VENDOR": "VENDOR_Z"},
-        ]
-    )
-    solutions_df = pd.DataFrame(
-        [
-            {"INTERVENTION_ID": "INT-1001", "BAND_PLAN": "LOW/MID", "STATUS": "APPROVED"},
-            {"INTERVENTION_ID": "INT-1002", "BAND_PLAN": "HIGH", "STATUS": "PENDING"},
-            {"INTERVENTION_ID": "INT-9999", "BAND_PLAN": "ULTRA", "STATUS": "IGNORED_REGION"},
-        ]
-    )
-    src_path = MOCK_DIR / "secondary_rollout_source.xlsx"
-    with pd.ExcelWriter(src_path, engine="openpyxl") as writer:
-        schedule_df.to_excel(writer, sheet_name="PN_SCHEDULE", index=False)
-        solutions_df.to_excel(writer, sheet_name="SOLUTIONS", index=False)
-
-    p4.synchronize_workbooks(
-        source_workbook=src_path,
-        output_workbook=OUTPUT_DIR / "synchronized_rollout_control.xlsx",
-    )
-
-
-def create_project_05_mocks() -> None:
-    """Generate synthetic single-table operational dataset, sample YAML UI tree, and HTML Hub."""
-    tracker_df = pd.DataFrame(
-        [
-            {
-                "CASE_NUMBER": "CASE-2026-1001",
-                "THEME": "Spectrum Licensing Review",
-                "SYNTHESIS": "Primary regional spectrum compliance evaluation",
-                "PRIORITY": "1",
-                "DIVISION_UNIT": "DIV_SPECTRUM - Spectrum Engineering",
-                "CLASSIFICATION": "BOARD",
-                "ANALYSIS_STATUS": "In Progress",
-                "INTERNAL_OWNER": "Analyst Alpha",
-                "EXTERNAL_CONTACT": "Director One",
-                "EXTERNAL_ATTENTION_FLAG": True,
-                "CASE_LINK": "https://portal.example.org/cases/1001",
-                "INTERNAL_HISTORY": (
-                    "[[EVENTS]]\n"
-                    "2026-11-22 | SYSTEM: Priority escalated to 1\n"
-                    "2026-11-22 | FLAGGED_ATTENTION: Needs board briefing before Q4 cutoff\n"
-                    "[[INTERACTIONS]]\n"
-                    "2026-11-10 | Ops Lead: Submitted technical dossier\n"
-                    "2026-11-20 | Tech Lead: Final executive brief reviewed"
-                ),
-            },
-            {
-                "CASE_NUMBER": "CASE-2026-1002; CASE-2026-1003",
-                "THEME": "Rural Connectivity Audit",
-                "SYNTHESIS": "Coverage obligation verification across rural districts",
-                "PRIORITY": "2.0",
-                "DIVISION_UNIT": "DIV_COVERAGE",
-                "CLASSIFICATION": "DIVISION",
-                "ANALYSIS_STATUS": "In Progress",
-                "INTERNAL_OWNER": "Analyst Beta",
-                "EXTERNAL_CONTACT": "Director Two",
-                "EXTERNAL_ATTENTION_FLAG": False,
-                "CASE_LINK": "",
-                "INTERNAL_HISTORY": (
-                    "[[EVENTS]]\n"
-                    "2026-11-19 | SYSTEM: Status updated to In Progress\n"
-                    "[[INTERACTIONS]]\n"
-                    "2026-11-01 | Ops Team: Initial field validation pending"
-                ),
-            },
-            {
-                "CASE_NUMBER": "CASE-2026-1004",
-                "THEME": "Legacy Microwave Decommission",
-                "SYNTHESIS": "Decommission close-out report",
-                "PRIORITY": "3",
-                "DIVISION_UNIT": "DIV_INFRA",
-                "CLASSIFICATION": "DIVISION",
-                "ANALYSIS_STATUS": "Closed",
-                "INTERNAL_OWNER": "Analyst Gamma",
-                "EXTERNAL_CONTACT": "Director Three",
-                "EXTERNAL_ATTENTION_FLAG": False,
-                "CASE_LINK": "https://portal.example.org/cases/1004",
-                "INTERNAL_HISTORY": (
-                    "[[EVENTS]]\n"
-                    "2026-11-02 | SYSTEM: Case closed after final sign-off\n"
-                    "[[INTERACTIONS]]\n"
-                    "2026-10-15 | Ops Team: Decommission sign-off archived"
-                ),
-            },
-        ]
-    )
-    tracker_xlsx = MOCK_DIR / "single_table_operations_tracker.xlsx"
-    tracker_df.to_excel(tracker_xlsx, index=False)
-
-    sample_yaml = """- conMainHub:
-    Control: GroupContainer@1.5.0
-    Variant: AutoLayout
-    Properties:
-      Fill: =ColorValue("#F5F6FA")
-      Height: =Parent.Height
-      Width: =Parent.Width
-    Children:
-      - lblHeaderTitle:
-          Control: Label@2.5.1
-          Properties:
-            Color: =Color.White
-            Text: ="Operations Intelligence Hub"
-      - btnPriorityLegend:
-          Control: Classic/Button@2.2.0
-          Properties:
-            OnSelect: =Set(varShowLegend, !varShowLegend)
-            Text: ="Priority Legend"
-"""
-    yaml_path = MOCK_DIR / "sample_declarative_ui.yaml"
-    yaml_path.write_text(sample_yaml, encoding="utf-8")
-
-    p5.run_operational_pipeline(
-        input_path=tracker_xlsx,
-        output_html_path=OUTPUT_DIR / "operations_intelligence_hub.html",
-        output_json_path=OUTPUT_DIR / "single_table_cases.json",
-        reference_date="2026-11-23",
-    )
-    lint_res = p5.lint_powerapps_yaml_files([yaml_path])
-    assert lint_res["passed"], f"Sample YAML lint failed: {lint_res['errors']}"
-
-
 def main() -> None:
     MOCK_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    create_project_01_mocks()
-    create_project_02_mocks()
-    create_project_03_mocks()
-    create_project_04_mocks()
-    create_project_05_mocks()
-    print("Generated all synthetic mock inputs and executed all 5 pipelines successfully.")
+    create_chapter_01_mocks()
+    create_chapter_02_mocks()
+    create_chapter_03_mocks()
+    create_chapter_04_mocks()
+    create_chapter_05_mocks()
+    create_chapter_06_mocks()
+    print("Generated all synthetic mock inputs and executed all 6 chapters successfully.")
 
 
 if __name__ == "__main__":

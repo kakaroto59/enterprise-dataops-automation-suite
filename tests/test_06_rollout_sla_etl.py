@@ -1,7 +1,8 @@
-"""Unit tests for 01_in_memory_etl_dashboard."""
+"""Unit tests for Chapter 06 (Rollout SLA ETL & Dashboard) and suite-wide guardrails."""
 
 from __future__ import annotations
 
+import base64
 from datetime import date
 import importlib
 from pathlib import Path
@@ -14,7 +15,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-etl = importlib.import_module("src.01_in_memory_etl_dashboard.pipeline")
+etl = importlib.import_module("src.06_rollout_sla_etl_dashboard.pipeline")
 
 
 def test_extract_date_from_filename() -> None:
@@ -31,7 +32,6 @@ def test_consolidate_site_id_resolution_and_deduplication(tmp_path: Path) -> Non
         [
             {"STATION": "SITE-A", "ACTIVITY": "ACT-1", "STAGE_NAME": "21 - Logical Acceptance", "DAYS_IN_STAGE": 3},
             {"STATION": "", "ACTIVITY": "SITE-B", "STAGE_NAME": "22 - Traffic Release", "DAYS_IN_STAGE": 5},
-            # Duplicate snapshot key keeps latest entry
             {"STATION": "", "ACTIVITY": "SITE-B", "STAGE_NAME": "22 - Traffic Release", "DAYS_IN_STAGE": 7},
         ]
     ).to_csv(new_csv, sep=";", index=False)
@@ -74,8 +74,8 @@ def test_sla_calculation_excludes_terminal_stages_and_exports_charts(tmp_path: P
     new_total = float(totals_df.loc[totals_df["FLOW_TYPE"] == "New", "TOTAL_ACTIVE_CYCLE_DAYS"].iloc[0])
     reuse_total = float(totals_df.loc[totals_df["FLOW_TYPE"] == "Reuse", "TOTAL_ACTIVE_CYCLE_DAYS"].iloc[0])
 
-    assert new_total == 6.0  # 4.0 + 2.0 (excludes 99.0 from stage 23)
-    assert reuse_total == 5.0  # excludes 50.0 from stage 27
+    assert new_total == 6.0
+    assert reuse_total == 5.0
 
     out_xlsx = tmp_path / "dashboard.xlsx"
     etl.export_dashboard_workbook(new_df, reuse_df, summary_df, totals_df, out_xlsx)
@@ -84,3 +84,41 @@ def test_sla_calculation_excludes_terminal_stages_and_exports_charts(tmp_path: P
     assert set(wb.sheetnames) == {"SLA_Dashboard", "New_Flow_Details", "Reuse_Flow_Details"}
     assert len(wb["SLA_Dashboard"]._charts) == 2
     wb.close()
+
+
+def test_lgpd_nda_sanitization_and_no_row_loops() -> None:
+    encoded_terms = [
+        "aHVhd2Vp",
+        "Y2xhcm8=",
+        "bmV4dGVs",
+        "YW5hdGVs",
+        "dml2bw==",
+        "dGVsZWZvbmljYQ==",
+        "Ym9sb21ldHJv",
+        "cmVsZ292",
+        "Y29uZXhpcw==",
+        "ZmVsaXBlLmJhcnJldG8=",
+        "am9hby5mb2xpdmVpcmE=",
+    ]
+    forbidden = [base64.b64decode(t).decode("utf-8") for t in encoded_terms]
+
+    scan_roots = [
+        ROOT_DIR / "README.md",
+        ROOT_DIR / "src",
+        ROOT_DIR / "docs",
+        ROOT_DIR / "data" / "mock",
+        ROOT_DIR / ".env.example",
+        ROOT_DIR / ".github",
+    ]
+    for root in scan_roots:
+        files = [root] if root.is_file() else list(root.rglob("*"))
+        for file_path in files:
+            if file_path.is_file() and file_path.suffix in {".py", ".md", ".csv", ".txt", ".example", ".yml", ".yaml"}:
+                content = file_path.read_text(encoding="utf-8", errors="ignore").lower()
+                for term in forbidden:
+                    assert term not in content, f"Confidential term leaked in {file_path}"
+
+    for py_file in (ROOT_DIR / "src").rglob("*.py"):
+        code = py_file.read_text(encoding="utf-8")
+        assert ".iterrows(" not in code, f"Found .iterrows() in {py_file}"
+        assert ".apply(" not in code, f"Found row-wise .apply() in {py_file}"

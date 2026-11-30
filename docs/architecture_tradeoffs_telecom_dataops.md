@@ -1,74 +1,77 @@
-# Architecture & System Design Trade-Offs: Enterprise DataOps Suite
+# Architecture & System Design Trade-Offs: 6-Chapter Telecom DataOps Belt
 
-This document outlines the engineering decisions, algorithmic complexity improvements, and architectural trade-offs across the five enterprise Data Operations and Automation pipelines refactored from legacy spreadsheets and low-code relational models into vectorized Python systems.
+This document analyzes the core architectural decisions, complexity improvements, and engineering trade-offs across the **six standalone Python/Pandas/NumPy modules** that evolved organically into an end-to-end Telecom DataOps & RF Rollout automation belt.
 
 ## System Overview
 
 ```mermaid
 flowchart LR
-    subgraph RawSources["Raw Operational Inputs"]
-        TXT["Daily TXT/CSV Logs<br/>(New & Reuse Flows)"]
-        SCHED["Master Rollout Schedule<br/>(.xlsx / .xlsm)"]
-        AUDIT["Regulatory Compliance Sheet<br/>(Multi-Sector Stations)"]
-        OPS["Single-Table Tracker<br/>+ Declarative YAML UI"]
+    subgraph Inputs["Operational Data Sources"]
+        RNP["RNP 2G–5G Plan"]
+        STA["STA License Matrix"]
+        SCHED["PN_SCHEDULE + SOLUTIONS"]
+        AUDIT["Compliance Workbook"]
+        LOGS["Daily New/Reuse Logs"]
     end
 
-    subgraph CoreEngines["Vectorized Python Processing Layer"]
-        P1["01. In-Memory ETL & Dashboard<br/>(Pandas Concat + Merge + OpenPyXL)"]
-        P2["02. Rules Engine & Auditor<br/>(GroupBy Transform + NumPy Select)"]
-        P3["03. Vectorized Logic Validator<br/>(Explode-Merge-Reduce Matrix)"]
-        P4["04. Dynamic Formula Injection<br/>(Hash-Join + Formula Synthesis)"]
-        P5["05. Single-Table ETL & YAML Linter<br/>(Dual-Stream Logs + HTML Hub + AST)"]
+    subgraph Chapters["6 Vectorized Python Chapters"]
+        C1["01. Geospatial KML"]
+        C2["02. Spectrum Inventory"]
+        C3["03. Hash-Join Synchronizer"]
+        C4["04. Frequency Validator"]
+        C5["05. Atomic Compliance Auditor"]
+        C6["06. Rollout SLA ETL"]
     end
 
-    subgraph Deliverables["Automated Outputs"]
-        OUT1["SLA Bar Chart Workbook"]
-        OUT2["Promotion / Regression Report"]
-        OUT3["In-Place Validation Column"]
-        OUT4["Synced Workbook + Control Formulas"]
-        OUT5["Interactive HTML Hub + Validated YAML"]
+    subgraph Outputs["Automated Deliverables"]
+        O1["5-Level KML Polygons"]
+        O2["TIER_1..4 Spectrum Strings"]
+        O3["Synced Sheets + Formulas"]
+        O4["OK / NOK / OK SWAP"]
+        O5["Promotion & Regression Queues"]
+        O6["SLA Workbook + BarCharts"]
     end
 
-    TXT --> P1
-    SCHED --> P1
-    AUDIT --> P2
-    SCHED --> P3
-    SCHED --> P4
-    OPS --> P5
-
-    P1 --> OUT1
-    P2 --> OUT2
-    P3 --> OUT3
-    P4 --> OUT4
-    P5 --> OUT5
+    RNP --> C1 --> O1
+    STA --> C2 --> O2
+    SCHED --> C3 --> O3
+    AUDIT --> C5 --> O5
+    LOGS --> C6 --> O6
+    O2 -.-> C4
+    O3 -.-> C4
+    C4 --> O4
+    O3 -.-> C6
 ```
 
 ---
 
 ## Core Design Trade-Offs
 
-### 1. In-Memory Processing (Pandas / NumPy) vs. Relational Database (PostgreSQL / SQLite)
-- **Choice:** In-memory `pandas.DataFrame` and NumPy arrays for batch sizes of $10^4$ to $10^6$ rows.
-- **Why:** Operational deployments run ad-hoc on analyst workstations or inside Excel workbooks via `xlwings`. Avoiding external database provisioning, connection pooling, and schema migrations eliminates operational friction while processing typical telecom rollout batches (< 500k rows) in sub-second RAM operations via Pandas' C/Cython backend.
-- **When to Revisit:** If daily raw logs exceed available workstation RAM (> 2–4 GB) or require concurrent multi-user ACID writes, migrate the staging layer to DuckDB or PostgreSQL while preserving the vectorized transformation contract.
+### 1. Dynamic Header Resolution vs. Hardcoded Spreadsheet Columns (Chapter 01)
+- **Choice:** Resolve RNP columns (`STATE`, `SITE_ID`, `CELL_NAME`, `LATITUDE`, `LONGITUDE`, `AZIMUTH`, `FREQUENCY`) by case-insensitive header lookup and strip trailing whitespace prior to sorting.
+- **Why:** Positional VBA copies (`Range("AP2:AP")`) break silently whenever upstream planners add or reorder a column, and trailing whitespace (e.g., `"DF "` vs. `"DF"`) splits state folders during KML control-break export.
 
-### 2. Algebraic Vectorization vs. Legacy VBA / Row Iteration (`iterrows`)
-- **Choice:** Replaced Excel row-by-row VBA loops and Python `df.iterrows()` / `df.apply(...)` with NumPy boolean masking (`np.where`, `np.select`), `groupby().transform('all')`, and `Series.str.split().explode()` + `.groupby(level=0).all()`.
-- **Why:** Row-by-row COM/Excel object access incurs massive IPC overhead ($O(N)$ cross-process calls) and frequently freezes desktop spreadsheets. Reading ranges in bulk into NumPy/Pandas and writing back vectorized arrays reduces complexity from $O(N \times \text{COM\_latency})$ to vectorized C-level array passes ($O(N)$).
+### 2. 2D NumPy Trigonometric Broadcasting vs. Per-Row Math Loops (Chapter 01)
+- **Choice:** Compute all `(N, 21)` sector arc vertices simultaneously in NumPy arrays with $\cos(\text{radians}(\text{lat}))$ meridian convergence scaling and frequency-tiered beamwidths (`40°` / `60°` / `70°`).
+- **Why:** Eliminates interpreted row-by-row trigonometry loops inside Excel/VBA while keeping beam shapes geometrically accurate away from the equator.
 
-### 3. Hash-Set Filtering vs. In-Place `Row.Delete`
-- **Choice:** Build an $O(1)$ lookup set (`Series.isin(valid_keys)`) in memory and bulk-emit the matching slice rather than deleting unmatched rows sequentially in Excel.
-- **Why:** Deleting rows inside a workbook triggers layout recalculation and shifts memory offsets on every iteration ($O(N^2)$ worst-case UI work). Filtering in RAM and pasting a contiguous block executes in milliseconds.
+### 3. Column-Wise Matrix Consolidation vs. Spaghetti Lookups & `aux` Tables (Chapter 02)
+- **Choice:** Replace nested `VLOOKUP` + static combination tables (`aux`) with column-wise vectorized flag evaluation (`isin({'SIM','YES','TRUE','1'})`) and provide `$A:$WL`-aligned `TEXTJOIN`/`INDEX+MATCH` synthesis.
+- **Why:** Eliminates `#VALUE!` dimension mismatches caused by mixing full-width `$1:$1` header rows with `$B:$WL` ranges, and prevents manual `aux` tables from breaking when new frequency combinations appear.
 
-### 4. Dynamic Excel Formula Injection vs. Hardcoded Static Aggregates
-- **Choice:** Synchronize raw rows via Python and inject live Excel formulas (`=COUNTIF(...)`, `=XLOOKUP(...)`) sized dynamically to the filtered row count.
-- **Why:** Downstream operational coordinators continue editing live tracking sheets in Excel after the Python sync completes. Preserving live Excel formulas on summary columns ensures real-time reactivity when humans update row status later in the day.
+### 4. $O(N)$ In-Memory Hash-Set Filtering vs. Sequential `Row.Delete` (Chapter 03)
+- **Choice:** Build an $O(1)$ lookup set of valid intervention IDs (`Series.isin(valid_keys)`) in RAM and emit synchronized slices alongside row-dimensioned live Excel formulas (`=COUNTIF`, `=XLOOKUP`).
+- **Why:** Deleting non-matching rows inside Excel shifts memory offsets and forces full recalculation ($O(N^2)$ worst-case), whereas bulk hash filtering executes in milliseconds while preserving reactive control columns (`A..E`) for human operators editing downstream sheets.
 
-### 5. Dual-Mode Execution (CLI / Headless + Optional `xlwings` Bridge)
-- **Choice:** Pure Python/Pandas core functions decoupled from Excel COM hooks, with thin `xlwings` wrappers gated behind lazy imports.
-- **Why:** Guarantees 100% deterministic unit testing (`pytest`) on Linux/Windows CI runners without requiring a live Microsoft Excel installation, while still supporting one-click macro triggers on Windows desktops.
+### 5. Explode-Merge-Reduce Vectorization vs. Nested Row Iteration (Chapter 04)
+- **Choice:** Replace legacy VBA loops and `df.iterrows()` with `np.select` priority masks, `.str.split().explode()` token flattening, `pd.merge(..., validate="many_to_one")`, and `.groupby(level=0).all()` reduction.
+- **Why:** Reduces complexity from $O(N \times \text{COM\_latency})$ to C-level vectorized passes ($O(N)$) while handling whitespace-padded headers, Tier-3 aliases, dual-carrier constraints (`ALPHA`/`BETA`), and mandatory `EXT_BW` extension rules cleanly.
 
-### 6. Denormalized Single-Table + Dual-Stream Embedded Logs vs. 3-List Relational Model (Module 05 Pivot)
-- **Choice:** Pivoted a three-list relational tracker (`Cases`, `Events`, `Quality_Anomalies`) into a **single denormalized table** storing both system audit events (`[[EVENTS]]`) and executive interaction history (`[[INTERACTIONS]]`) inside a structured log column parsed vectorially in Python.
-- **Why:** Live telemetry confirmed an $N+1$ query bottleneck across list lookups alongside non-delegable connector caps on `StartsWith`, `Distinct`, and `CountRows`. Denormalizing to a single table eliminated cross-list $N+1$ roundtrips while regex-tagged streams keep automated priority/status updates strictly isolated from executive `LATEST_INTERACTION` summaries.
-- **Low-Code Engineering Safeguard:** Pairing declarative YAML generation with a Python static AST linter (`yaml_linter.py`) catches unbalanced formulas, schema mismatches, duplicate control IDs, and rigid flexbox `LayoutMinHeight` clipping prior to studio deployment.
+### 6. Positional Header Disambiguation & Atomic Rollups (Chapter 05)
+- **Choice:** Disambiguate duplicate header names (`OBSERVATION`) by canonical index (`index 5`) and aggregate multi-sector compliance using `groupby("SITE_ID")["ROW_COMPLIANT"].transform("all")`.
+- **Why:** Guarantees canonical engineering notes are never overwritten by trailing metadata exports, and enforces transactional station-level certification so a single non-compliant sector atomically blocks promotion or triggers a `AUDIT_REGRESSION_ALERT`.
+
+### 7. In-Memory RAM ETL vs. External Database + Desktop `QueryTables` (Chapter 06)
+- **Choice:** Ingest daily semicolon-delimited `.txt`/`.csv` rollout logs directly in RAM with filename regex snapshot parsing, exclude terminal administrative stages (`23`/`27`) from cycle averages, and export native OpenPyXL charts—leaving optional `xlwings` hooks decoupled via lazy imports.
+- **Why:** Guarantees zero external database setup friction and 100% deterministic `pytest` execution in headless Linux/Windows CI environments without requiring an active Excel COM instance.
+- **When to Revisit:** If daily log volumes exceed single-node RAM (> 2–4 GB) or require multi-user concurrent writes, swap the ingestion/storage edge to DuckDB or PostgreSQL while preserving the vectorized transform contracts.
