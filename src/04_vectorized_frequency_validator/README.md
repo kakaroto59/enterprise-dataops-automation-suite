@@ -1,21 +1,17 @@
 # Chapter 04 — Vectorized Frequency Matrix Validator
 
-> **Role in the Operational Belt:** **Stage 4 (Technical Validation Engine)** — Consumes the active spectrum inventory (Chapter 02 pattern) and planned interventions (Chapter 03 pattern), though it runs completely standalone on any engineering tracker sheet via CLI or one-click `xlwings` Excel button.
+Checks planned technical solutions (`SOLUTION`) against installed station bands (`TIER_1`..`TIER_4`), dual-carrier flags (`ALPHA`/`BETA`), and `EXT_BW` rules. Runs standalone via CLI or through an `xlwings` Excel hook.
 
----
+## Rule & Header Quirks
 
-## The Real-World Pain & Development Journey
+Comparing slash-delimited solutions against underscore-delimited tower bands used to run inside slow nested row loops. During the move from VBA to `xlwings` + Python, two data issues forced most of the defensive logic:
 
-Cross-checking planned technical solutions (`SOLUTION`, slash-delimited) against installed station bands (`TIER_1`..`TIER_4`, underscore-delimited), dual-carrier bandwidth rules (`ALPHA`/`BETA`), and mandatory extension flags (`EXT_BW`) previously ran inside sluggish nested row loops.
+- Operational exports occasionally contained leading or trailing spaces in headers (such as `" Tech Activity "` instead of `"Tech Activity"`), which caused strict column lookups to fail until header trimming and explicit missing-column errors went in.
+- Maintaining nested `if/elif` branches for Tier-3 frequency aliases (`LOWA -> LOW`, `HIGHA/HIGHB -> HIGH`, `MIDC -> MID`) alongside dual-carrier and extension rules grew hard to change without breaking existing cases.
 
-During migration from VBA to `xlwings` + Python, **two practical failures drove the final hardening**:
-1. **Invisible Whitespace in Spreadsheet Headers:** Column headers exported from operational tools occasionally arrived with leading/trailing spaces (e.g., `" Tech Activity "` instead of `"Tech Activity"`), breaking strict dictionary lookups silently until diagnostic error reporting and automated header trimming were added.
-2. **Combinatorial Explosion in Dual-Carrier & Sub-Band Rules:** Manually writing nested `if/elif` chains for Tier-3 frequency aliases (`LOWA -> LOW`, `HIGHA/HIGHB -> HIGH`, `MIDC -> MID`) and multi-carrier rules made maintenance error-prone.
+## Explode-Merge-Reduce Flow
 
-### Engineering Resolution
-- Refactored the entire rule set into a **100% vectorized Explode-Merge-Reduce pipeline** in Pandas/NumPy:
-  - Priority 1 & 2 masks via `np.select` (`Check Schedule`, `OK SWAP`).
-  - Vectorized token explosion (`.str.split().explode()`), Tier-3 alias mapping, `pd.merge(..., validate="many_to_one")` against installed spectrum, and row reduction via `.groupby(level=0).all()` in $O(N)$ C-level array passes.
+The validator handles special-case overrides (`Check Schedule`, `OK SWAP`) first using `np.select` masks. Active rows then split via `.str.split().explode()`, normalize Tier-3 aliases, merge against installed bands with `pd.merge(..., validate="many_to_one")`, and collapse back per original row using `.groupby(level=0).all()` in $O(N)$ C-level array passes.
 
 ```mermaid
 flowchart LR
@@ -29,9 +25,7 @@ flowchart LR
     H --> I["OK / NOK"]
 ```
 
----
-
-## Standalone CLI Quickstart
+## CLI Usage
 
 ```bash
 python data/mock/generate_mock_data.py

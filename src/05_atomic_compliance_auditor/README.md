@@ -1,19 +1,17 @@
 # Chapter 05 — Atomic Multi-Sector Compliance Auditor
 
-> **Role in the Operational Belt:** **Stage 5 (Regulatory Formalization Gate)** — Runs standalone on compliance spreadsheets (and sits right after technical frequency checks in the end-to-end process), certifying which stations are ready for formal documentation and alerting on regressions.
+Standalone compliance audit for rollout trackers. Flags both pending stations ready for certification and already-certified stations that slipped out of compliance.
 
----
+## Two Audit Bugs Fixed
 
-## The Real-World Pain & Development Journey
+Compliance sheets needed to separate ready sites from regressions, and doing this manually in Excel hit two bugs:
 
-Regulatory teams needed to identify which stations met every prerequisite for formal submission while flagging previously certified sites that had slipped back out of compliance. Doing this manually in Excel created **two severe audit bugs**:
+- Exports carried two unrelated columns both named `OBSERVATION`: engineering notes sat at Column `F` (`index 5`), while trailing metadata used the same name later in the sheet. Default DataFrame imports collided on those duplicate names and overwrote notes.
+- Each station spans multiple sectors. Promoting one compliant sector while another sector on the same `SITE_ID` sat in an invalid rollout stage triggered regulatory rejections.
 
-1. **Duplicate Column Header Collisions (`OBSERVATION`):** Operational exports included two completely different columns sharing the exact same header text — official engineering notes at Column F (`index 5`) and trailing metadata notes later in the sheet — breaking standard DataFrame lookups and overwriting notes.
-2. **Multi-Sector Station Integrity Violations:** Stations consist of multiple sectors. Promoting one passing sector while a sibling sector on the same `SITE_ID` remained in an invalid rollout stage caused immediate regulatory rejections.
+## Positional Headers & Site-Level Rollup
 
-### Engineering Resolution
-- Implemented **positional header disambiguation** (`resolve_duplicate_headers`), preserving canonical Column F (`index 5`) while renaming trailing duplicates unambiguously.
-- Replaced row-wise `.apply(axis=1)` logic with vectorized category normalization, `.between()` rollout stage boundaries (`New [18..22]` vs. `Reuse [7..16]`), and **atomic transactional rollups** (`groupby('SITE_ID')['ROW_COMPLIANT'].transform('all')`) outputting two actionable queues: `PROMOTE_TO_CERTIFIED` and `AUDIT_REGRESSION_ALERT`.
+`resolve_duplicate_headers` keeps Column `F` (`index 5`) as canonical `OBSERVATION` and renames later duplicates by position. Row-level `.apply(axis=1)` checks were replaced by `.between()` rollout stage boundaries (`New [18..22]` vs. `Reuse [7..16]`) paired with `groupby('SITE_ID')['ROW_COMPLIANT'].transform('all')`. That enforces an all-or-nothing rule per site before writing `PROMOTE_TO_CERTIFIED` and `AUDIT_REGRESSION_ALERT`.
 
 ```mermaid
 flowchart TD
@@ -26,9 +24,7 @@ flowchart TD
     F -->|"CERTIFIED + Any Sector Failed"| H["AUDIT_REGRESSION_ALERT"]
 ```
 
----
-
-## Standalone CLI Quickstart
+## Quickstart
 
 ```bash
 python data/mock/generate_mock_data.py

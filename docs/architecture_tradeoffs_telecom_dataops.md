@@ -1,6 +1,6 @@
-# Architecture & System Design Trade-Offs: 6-Chapter Telecom DataOps Belt
+# Architecture & Design Trade-Offs: 6-Chapter Telecom DataOps Belt
 
-This document analyzes the core architectural decisions, complexity improvements, and engineering trade-offs across the **six standalone Python/Pandas/NumPy modules** that evolved organically into an end-to-end Telecom DataOps & RF Rollout automation belt.
+Design notes and complexity trade-offs across the six standalone Python/Pandas/NumPy modules in `src/01_...` through `src/06_...`.
 
 ## System Overview
 
@@ -45,33 +45,29 @@ flowchart LR
 
 ---
 
-## Core Design Trade-Offs
+## Design Decisions & Constraints
 
-### 1. Dynamic Header Resolution vs. Hardcoded Spreadsheet Columns (Chapter 01)
-- **Choice:** Resolve RNP columns (`STATE`, `SITE_ID`, `CELL_NAME`, `LATITUDE`, `LONGITUDE`, `AZIMUTH`, `FREQUENCY`) by case-insensitive header lookup and strip trailing whitespace prior to sorting.
-- **Why:** Positional VBA copies (`Range("AP2:AP")`) break silently whenever upstream planners add or reorder a column, and trailing whitespace (e.g., `"DF "` vs. `"DF"`) splits state folders during KML control-break export.
+### 1. Header Name Lookup Instead of Fixed Columns (Chapter 01)
+Positional VBA copies (`Range("AP2:AP")`) break silently whenever planning teams insert or reorder columns in RNP sheets. Chapter 01 looks up `STATE`, `SITE_ID`, `CELL_NAME`, `LATITUDE`, `LONGITUDE`, `AZIMUTH`, and `FREQUENCY` by case-insensitive header aliases (`HEADER_ALIASES`) and runs `.str.strip()` before sorting. Without trimming, trailing spaces like `"DF "` split one state into duplicate KML folders.
 
-### 2. 2D NumPy Trigonometric Broadcasting vs. Per-Row Math Loops (Chapter 01)
-- **Choice:** Compute all `(N, 21)` sector arc vertices simultaneously in NumPy arrays with $\cos(\text{radians}(\text{lat}))$ meridian convergence scaling and frequency-tiered beamwidths (`40°` / `60°` / `70°`).
-- **Why:** Eliminates interpreted row-by-row trigonometry loops inside Excel/VBA while keeping beam shapes geometrically accurate away from the equator.
+### 2. 2D NumPy Trigonometric Broadcasting (Chapter 01)
+Computing sector arcs row by row in VBA froze Excel on large regional sheets. Here, all `(N, 21)` arc vertices run in one 2D NumPy broadcast pass with frequency-tiered beamwidths (`40°` / `60°` / `70°`). Applying $\cos(\text{radians}(\text{lat}))$ scales longitude offsets properly away from the equator.
 
-### 3. Column-Wise Matrix Consolidation vs. Spaghetti Lookups & `aux` Tables (Chapter 02)
-- **Choice:** Replace nested `VLOOKUP` + static combination tables (`aux`) with column-wise vectorized flag evaluation (`isin({'SIM','YES','TRUE','1'})`) and provide `$A:$WL`-aligned `TEXTJOIN`/`INDEX+MATCH` synthesis.
-- **Why:** Eliminates `#VALUE!` dimension mismatches caused by mixing full-width `$1:$1` header rows with `$B:$WL` ranges, and prevents manual `aux` tables from breaking when new frequency combinations appear.
+### 3. Column-Wise Matrix Consolidation vs. `aux` Lookup Tables (Chapter 02)
+- **Implementation:** Evaluate license flags (`isin({'SIM','YES','TRUE','1'})`) directly across frequency columns and generate `$A:$WL`-anchored `TEXTJOIN`/`INDEX+MATCH` formulas when an Excel bridge is needed.
+- **Reason:** Mixing full-width `$1:$1` header lookups with `$B:$WL` value matrices triggers `#VALUE!` width mismatches in Excel, and static `aux` tables break every time a new band combination shows up.
 
-### 4. $O(N)$ In-Memory Hash-Set Filtering vs. Sequential `Row.Delete` (Chapter 03)
-- **Choice:** Build an $O(1)$ lookup set of valid intervention IDs (`Series.isin(valid_keys)`) in RAM and emit synchronized slices alongside row-dimensioned live Excel formulas (`=COUNTIF`, `=XLOOKUP`).
-- **Why:** Deleting non-matching rows inside Excel shifts memory offsets and forces full recalculation ($O(N^2)$ worst-case), whereas bulk hash filtering executes in milliseconds while preserving reactive control columns (`A..E`) for human operators editing downstream sheets.
+### 4. $O(N)$ In-Memory Hash-Set Filtering vs. `Row.Delete` (Chapter 03)
+Deleting unmatched rows inside Excel forces layout shifts and full recalculation on every step ($O(N^2)$ worst case). Building a Python `set` of valid `INTERVENTION_ID` keys (`Series.isin(valid_keys)`) filters thousands of rows in milliseconds. Because coordinators still update tracking columns manually afterward, the writer emits live `=COUNTIF` and `=XLOOKUP` formulas in columns `A..E` sized to the filtered row count.
 
-### 5. Explode-Merge-Reduce Vectorization vs. Nested Row Iteration (Chapter 04)
-- **Choice:** Replace legacy VBA loops and `df.iterrows()` with `np.select` priority masks, `.str.split().explode()` token flattening, `pd.merge(..., validate="many_to_one")`, and `.groupby(level=0).all()` reduction.
-- **Why:** Reduces complexity from $O(N \times \text{COM\_latency})$ to C-level vectorized passes ($O(N)$) while handling whitespace-padded headers, Tier-3 aliases, dual-carrier constraints (`ALPHA`/`BETA`), and mandatory `EXT_BW` extension rules cleanly.
+### 5. Explode-Merge-Reduce Validation (Chapter 04)
+- **How it runs:** Priority overrides (`#N/A`, `NONE`, `0`) resolve first via `np.select`. Requested `SOLUTION` strings split and flatten via `.str.split().explode()`, map Tier-3 aliases (`LOWA -> LOW`, `HIGHA/HIGHB -> HIGH`, `MIDC -> MID`), merge against installed spectrum (`pd.merge(..., validate="many_to_one")`), and collapse per row via `.groupby(level=0).all()`.
+- **Trade-off:** Flattening tokens into memory temporarily multiplies row counts during validation, but avoids slow `df.iterrows()` / COM round-trips and catches whitespace-padded headers (`" Tech Activity "`) before lookup.
 
-### 6. Positional Header Disambiguation & Atomic Rollups (Chapter 05)
-- **Choice:** Disambiguate duplicate header names (`OBSERVATION`) by canonical index (`index 5`) and aggregate multi-sector compliance using `groupby("SITE_ID")["ROW_COMPLIANT"].transform("all")`.
-- **Why:** Guarantees canonical engineering notes are never overwritten by trailing metadata exports, and enforces transactional station-level certification so a single non-compliant sector atomically blocks promotion or triggers a `AUDIT_REGRESSION_ALERT`.
+### 6. Positional Header Index & Site-Level Atomic Rollup (Chapter 05)
+Operational exports contain two different columns both named `OBSERVATION`: engineering notes live at Column `F` (`index 5`), while trailing metadata appears further right. Reading by position preserves index `5` as `OBSERVATION` and renames trailing duplicates so nothing gets overwritten. Multi-sector certification then aggregates via `groupby("SITE_ID")["ROW_COMPLIANT"].transform("all")`—if any sector misses `New [18..22]` or `Reuse [7..16]`, the entire station gets blocked or flagged under `AUDIT_REGRESSION_ALERT`.
 
-### 7. In-Memory RAM ETL vs. External Database + Desktop `QueryTables` (Chapter 06)
-- **Choice:** Ingest daily semicolon-delimited `.txt`/`.csv` rollout logs directly in RAM with filename regex snapshot parsing, exclude terminal administrative stages (`23`/`27`) from cycle averages, and export native OpenPyXL charts—leaving optional `xlwings` hooks decoupled via lazy imports.
-- **Why:** Guarantees zero external database setup friction and 100% deterministic `pytest` execution in headless Linux/Windows CI environments without requiring an active Excel COM instance.
-- **When to Revisit:** If daily log volumes exceed single-node RAM (> 2–4 GB) or require multi-user concurrent writes, swap the ingestion/storage edge to DuckDB or PostgreSQL while preserving the vectorized transform contracts.
+### 7. RAM-Only ETL vs. External Database + `QueryTables` (Chapter 06)
+- **Implementation:** Daily semicolon-delimited `.txt`/`.csv` logs concatenate in RAM, parse snapshot dates by regex, drop administrative close-out stages (`23`/`27`), and export `BarChart` sheets via OpenPyXL.
+- **Constraint:** Optional `xlwings` hooks stay behind lazy imports so `pytest` runs deterministically in headless Linux/Windows CI without an Excel COM process.
+- **When to Revisit:** If accumulated logs ever pass single-node RAM (~2–4 GB) or need concurrent multi-user writes, swap the ingestion layer to DuckDB or PostgreSQL while keeping the Pandas aggregation logic.

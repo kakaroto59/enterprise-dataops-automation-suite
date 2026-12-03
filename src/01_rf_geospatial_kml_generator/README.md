@@ -1,21 +1,20 @@
 # Chapter 01 — RF Geospatial Planning & Vectorized KML Generator
 
-> **Role in the Operational Belt:** **Stage 1 (Planning & Physical Visualization)** — Runs completely standalone whenever new Radio Network Plan (RNP) exports arrive, verifying tower coordinates, azimuths, and frequency bands visually in Google Earth Pro before downstream spectrum inventory and rollout validation begin.
+Standalone Stage 1 script: reads multi-sheet RNP workbooks (`2G`–`5G`) and outputs Google Earth KML 2.2 files so planning teams can inspect site coordinates, azimuths, and frequency bands visually.
 
----
+## Why the Legacy VBA Script Broke
 
-## The Real-World Pain & Development Journey
+Originally, building sector coverage polygons from RNP spreadsheets relied on an Excel macro that broke regularly in three ways:
+- Fixed-column copies like `AP2:AP` read wrong fields whenever upstream teams inserted or reordered a column.
+- Trailing spaces in state codes (such as `"DF "` vs. `"DF"`) caused hierarchical `<Folder>` breaks to split one state across duplicate folders, while missing site IDs needed cell-name substring fallbacks.
+- Translating 3GPP 5G NR codes (`N1`, `N7`, `N40`, `N78`), stripping 2G prefixes (`GSM900`, `DCS1800`), and calculating trigonometric polygon vertices row by row froze Excel on regional exports.
 
-This was the starting point of the automation belt. Originally, generating antenna sector coverage polygons from multi-sheet RNP spreadsheets (`2G`, `3G`, `4G`, `5G`) relied on a legacy Excel VBA script that suffered from **three recurring production failures**:
+## How the Python Pipeline Solves This
 
-1. **Silent Layout Fragility (Hardcoded Columns):** Copying fixed cell coordinates (like `AP2:AP`) broke silently whenever planning teams inserted or reordered a column.
-2. **Duplicate Geographic Folders:** Trailing whitespace in state codes (e.g., `"DF "` vs. `"DF"`) caused hierarchical `<Folder>` control breaks to split a single region across multiple duplicate folders, while missing site keys required cell-name substring fallbacks.
-3. **Slow VBA Loop Over Coordinates & 5G Bands:** Translating 3GPP 5G NR codes (`N1`, `N7`, `N40`, `N78`), stripping 2G cell prefixes (`GSM900`, `DCS1800`), and calculating trigonometric sector arcs row-by-row froze Excel on large regional exports.
-
-### Engineering Resolution
-- Replaced positional VBA copies with **dynamic header resolution** in Pandas (`HEADER_ALIASES`), normalizing column names case-insensitively and applying strict `.str.strip()` across all keys.
-- Migrated 21-point trigonometric sector polygon math (azimuth beamwidth + frequency-dependent radius + $\cos(\text{lat})$ meridian convergence compensation) into **2D NumPy broadcasting**.
-- Exported valid, XML-escaped **KML 2.2** with a deterministic **5-level hierarchy**: `State > Site (Center Point) > Technology > Frequency > Azimuth > Sector Polygon`.
+I moved the macro logic into Pandas and NumPy:
+- Dynamic column lookup via `HEADER_ALIASES` matches column names case-insensitively and runs `.str.strip()` on keys so trailing whitespace no longer splits folders.
+- All 21 sector arc points per cell (beamwidth + frequency-based radius + $\cos(\text{lat})$ meridian convergence scaling) compute in one 2D NumPy broadcast pass.
+- Valid XML-escaped KML 2.2 writes out under a 5-level control-break hierarchy (`State > Site > Technology > Frequency > Azimuth > Sector Polygon`).
 
 ```mermaid
 flowchart TD
@@ -26,9 +25,7 @@ flowchart TD
     E --> F["Google Earth KML 2.2<br/>(.kml + Color-Coded Sector Styles)"]
 ```
 
----
-
-## Standalone CLI Quickstart
+## Quickstart
 
 ```bash
 python data/mock/generate_mock_data.py

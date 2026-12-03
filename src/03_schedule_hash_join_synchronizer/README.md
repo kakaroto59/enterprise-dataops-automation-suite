@@ -1,21 +1,18 @@
 # Chapter 03 — Schedule Hash-Join Synchronizer & Formula Injection
 
-> **Role in the Operational Belt:** **Stage 3 (Master Schedule Ingestion)** — Executes standalone to synchronize national rollout schedules (`PN_SCHEDULE`) with technical scopes (`SOLUTIONS`), ensuring Chapter 04 validates against up-to-date interventions instead of stale copies.
+Synchronizes national rollout schedules (`PN_SCHEDULE`) with technical scope sheets (`SOLUTIONS`) so downstream validation runs against current regional interventions.
 
----
+## Why Row-by-Row Deletion Stalled
 
-## The Real-World Pain & Development Journey
+Previously, syncing these multi-thousand-row workbooks meant opening Excel, filtering by region, copying visible rows, and deleting unmatched records inside a VBA loop. Moving out of Excel macros required handling three practical constraints:
 
-Synchronizing regional rollout schedules with multi-thousand-row technical solution sheets originally required opening massive workbooks, filtering by region in the Excel UI, copying visible slices, and running sequential loops deleting unmatched rows one by one.
+- Calling `Row.Delete` inside Excel shifts worksheet memory and forces layout recalculation on every step ($O(N^2)$ worst case).
+- Sending huge tables across COM or overwriting formatted tabs either strips status colors and borders or triggers `-2146827284` COM errors against active event handlers.
+- Human coordinators update tracking columns manually during the day, so static counts go stale right away.
 
-While moving that workflow from VBA into Python + Excel bridges, **three real-world hurdles shaped the design**:
-1. **$O(N^2)$ `Row.Delete` Freezes:** Deleting non-matching rows inside Excel triggers layout recalculations and memory shifts on every iteration.
-2. **Cross-Process COM Errors (`-2146827284`) & Formatting Loss:** Passing massive tables directly over COM or overwriting pre-formatted sheets stripped operational colors/borders or collided with active worksheet event listeners.
-3. **Broken Downstream Formulas When Row Counts Change:** Human coordinators edit status cells in the synchronized sheet all day, so static hardcoded counts broke daily tracking.
+## Hash-Join & Formula Alignment
 
-### Engineering Resolution
-- Replaced sequential row deletion with an **$O(N)$ in-memory hash-set join** (`valid_keys = set(...)` + `Series.isin(valid_keys)`), emitting only matching rows cleanly.
-- Synthesized **row-dimensioned dynamic Excel formulas** (`build_schedule_control_formulas` and `build_solution_relational_formulas`) calibrating `=COUNTIF(...)` and `=XLOOKUP(...)` precisely to rows `2..N+1`, injecting relational columns into `A..E` while preserving raw payload alignment at Column `F`.
+`valid_keys = set(...)` paired with `Series.isin(valid_keys)` filters matching rows in RAM in $O(N)$ instead of deleting rows one by one. For live tracking, `build_schedule_control_formulas` and `build_solution_relational_formulas` size `=COUNTIF(...)` and `=XLOOKUP(...)` ranges to rows `2..N+1`, placing formula columns in `A..E` while keeping raw payload alignment at Column `F`.
 
 ```mermaid
 flowchart TD
@@ -28,9 +25,7 @@ flowchart TD
     F --> G
 ```
 
----
-
-## Standalone CLI Quickstart
+## Quickstart
 
 ```bash
 python data/mock/generate_mock_data.py

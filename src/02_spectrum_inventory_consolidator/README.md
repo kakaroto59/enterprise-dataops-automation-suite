@@ -1,20 +1,16 @@
 # Chapter 02 — Dynamic Spectrum Inventory Consolidator
 
-> **Role in the Operational Belt:** **Stage 2 (Physical Inventory Layer)** — Works standalone on station license spreadsheets (`STA_INVENTORY`) to turn dozens of boolean license columns into compact underscore-delimited spectrum strings (`TIER_1`..`TIER_4`), directly feeding Chapter 04's frequency validation matrix.
+Turns boolean band license flags in `STA_INVENTORY` spreadsheets into underscore-delimited spectrum strings (`TIER_1`..`TIER_4`). Runs standalone on inventory exports or supplies the format expected by Chapter 04.
 
----
+## Background
 
-## The Real-World Pain & Development Journey
+Network spreadsheets needed four summary columns (`2G`, `3G`, `4G`, `5G`) showing every active licensed frequency per station. Originally the workbook used nested `VLOOKUP` + `MATCH` concatenations tied to a static auxiliary matrix (`aux`) where engineers had to list every possible band combination by hand.
 
-After physical planning, engineering spreadsheets needed four summary columns (`2G`, `3G`, `4G`, `5G`) listing every licensed frequency active on a tower. Originally, the workbook depended on **"spaghetti formulas"**: deeply nested `VLOOKUP` + `MATCH` concatenations referencing a static auxiliary matrix (`aux`) of all manually enumerated band combinations.
+Whenever a new carrier band or licensing combination showed up, it missed the `aux` table and broke downstream checks. An early attempt to replace that with Excel `XLOOKUP`/`INDEX` formulas also failed with `#VALUE!` because row lookup scanned full `$1:$1` headers starting at column `A`, whereas the value matrix pointed to `$B:$WL` and misaligned the array width.
 
-During iteration, **two bottlenecks surfaced**:
-1. **Fragile Auxiliary Lookup Tables:** Every time a new carrier band or licensing combination appeared, the concatenated string missed the `aux` lookup table and broke downstream validation.
-2. **The `#VALUE!` Matrix Dimension Trap:** An initial `XLOOKUP` / `INDEX` optimization failed with `#VALUE!` because row lookup searched `$1:$1` (full worksheet width starting at column `A`) while the matrix returned `$B:$WL` (missing column `A`), causing Excel array dimensions to misalign.
+## Vectorized Consolidation & Excel Bridge
 
-### Engineering Resolution
-- Built a **100% vectorized Pandas/NumPy column accumulator** (`consolidate_active_spectrum`) that evaluates license flags (`SIM`, `YES`, `TRUE`, `1`) across all frequency columns without row-level loops or external combination tables.
-- Also synthesized **dimension-aligned Excel formulas** (`build_aligned_index_match_formulas`) anchoring every `INDEX` range at `$A:$WL` paired with `TEXTJOIN("_", TRUE, ...)` so desktop spreadsheets evaluate cleanly without `#VALUE!`.
+Instead of maintaining lookup tables, `consolidate_active_spectrum` checks license flags (`SIM`, `YES`, `TRUE`, `1`) directly across columns in Pandas/NumPy and joins active bands per row. When desktop Excel compatibility is still required, `build_aligned_index_match_formulas` anchors `INDEX` ranges at `$A:$WL` and pairs them with `TEXTJOIN("_", TRUE, ...)` so Excel evaluates without `#VALUE!`.
 
 ```mermaid
 flowchart LR
@@ -24,9 +20,7 @@ flowchart LR
     A -.->|"Optional Excel Bridge"| E["Dimension-Aligned Formulas<br/>TEXTJOIN + INDEX($A:$WL) / No #VALUE!"]
 ```
 
----
-
-## Standalone CLI Quickstart
+## CLI Usage
 
 ```bash
 python data/mock/generate_mock_data.py

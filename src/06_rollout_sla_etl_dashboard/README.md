@@ -1,17 +1,16 @@
 # Chapter 06 — In-Memory Rollout SLA ETL & Dashboard
 
-> **Role in the Operational Belt:** **Stage 6 (Field Execution & SLA Observability)** — Closes the loop by tracking daily deployment logs (`New` and `Reuse`) against the synchronized schedule from Chapter 03, computing clean active-cycle durations and visual dashboards without touching desktop Excel recalculations.
+Reads daily `New` and `Reuse` deployment logs (`.csv`/`.txt`), joins them with Chapter 03's rollout schedule in RAM, and writes an SLA workbook with native OpenPyXL charts without Excel recalculations.
 
----
+## Legacy `.xlsm` Bottleneck
 
-## The Real-World Pain & Development Journey
+Field tracking exported daily semicolon-delimited `.txt` and `.csv` logs for both `New` and `Reuse` workflows. Analysts had to load each file manually into a heavy `.xlsm` workbook through `QueryTables`, type snapshot dates by hand, run lookups against regional schedules, and wait minutes for Excel to recalculate accumulated days.
 
-Field deployment tracking generated daily semicolon-delimited `.txt`/`.csv` exports for both `New` and `Reuse` site workflows. Originally, analysts manually imported each text file into a heavy `.xlsm` workbook (`QueryTables`), typed snapshot dates by hand, cross-referenced regional schedules with fragile lookups, and waited minutes for Excel to recalculate across multi-day accumulations.
+## RAM ETL & SLA Workbook
 
-### Engineering Resolution
-- Automated **filename regex date extraction** (`(\d{8})-[^\/]+$`) and UTF-8 ingestion directly in RAM (`pd.concat` + `drop_duplicates`), resolving heterogeneous site keys dynamically via `np.where(Reuse -> ACTIVITY, STATION)`.
-- Merged daily snapshots with the master regional schedule via `pd.merge` and computed per-stage SLA metrics while **excluding terminal administrative close-out stages** (`23` in New; `27` in Reuse) so management cycle averages reflect true field engineering execution time.
-- Exported a clean multi-sheet `.xlsx` deliverable (`New_Flow_Details`, `Reuse_Flow_Details`, `SLA_Dashboard`) anchored with native OpenPyXL `BarChart` visualizations.
+The pipeline pulls UTF-8 files straight into Pandas (`pd.concat` + `drop_duplicates`), parses snapshot dates from filenames via `(\d{8})-[^\/]+$`, and resolves site keys across both log schemas with `np.where(Reuse -> ACTIVITY, STATION)`.
+
+After merging daily logs against the regional schedule on `SITE_ID`, SLA stage averages exclude terminal administrative close-out stages (`23` in New; `27` in Reuse) so cycle metrics reflect field engineering execution time. The final output exports `New_Flow_Details`, `Reuse_Flow_Details`, and `SLA_Dashboard` with OpenPyXL `BarChart` charts.
 
 ```mermaid
 flowchart TD
@@ -24,9 +23,7 @@ flowchart TD
     G --> H["OpenPyXL Workbook Export<br/>Details Tabs + SLA_Dashboard + BarCharts"]
 ```
 
----
-
-## Standalone CLI Quickstart
+## Quickstart
 
 ```bash
 python data/mock/generate_mock_data.py
